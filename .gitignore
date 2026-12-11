@@ -1,0 +1,11 @@
+.venv/
+.claude/
+__pycache__/
+*.pyc
+/build/_work/
+/build/*.spec
+/dist/
+/installer/
+*.ttf
+*.otf
+*.woff

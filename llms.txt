@@ -1,0 +1,45 @@
+# FonteConverte
+
+> Aplicativo desktop (Python + PySide6) que converte imagens de letras desenhadas à mão em arquivos de fonte TTF/OTF/WOFF. O usuário importa uma foto do alfabeto (detecção e fatiamento automáticos), desenha as letras com o mouse, ou importa imagens individuais; o app segmenta, vetoriza e monta a fonte. Interface com tema escuro estilo VS Code. Versão 1.0.0. Desenvolvido por Matheus Araújo.
+
+Fluxo do pipeline: imagem → segmentação (Otsu + componentes conectados) → vetorização (potrace) → construção da fonte (fontTools) → exportação TTF/OTF/WOFF. As três etapas de núcleo ficam em `app/core/`; a interface em `app/ui/`.
+
+Notas para quem trabalha no código:
+- Rodar em dev: criar venv, `pip install -r requirements.txt`, `python run.py`.
+- Compilar: `python build/build.py --installer` (requer PyInstaller e Inno Setup 6).
+- As métricas da fonte usam UPM 1000, cap_height 700, x_height 500, ascender 800, descender -200.
+- Letras importadas de foto recebem escala/base padronizadas por linha; letras desenhadas usam a posição exata sobre as guias; as demais caem numa heurística por classe de caractere.
+- A exportação roda em thread separada com cache de traçado por bitmap, para não travar a interface.
+
+## Núcleo (pipeline)
+
+- [app/core/segment.py](app/core/segment.py): Segmentação da folha em glifos. Binarização Otsu, detecção automática de polaridade, remoção de fundo/moldura e de linhas de grade, detecção de linhas por projeção, componentes conectados (SciPy), agrupamento de pingos/acentos e padronização de altura/base por linha. Também extrai glifos de regiões marcadas manualmente.
+- [app/core/trace.py](app/core/trace.py): Vetorização bitmap→contornos Bézier com potracer. Faz upscale com anti-aliasing + desfoque + filtro de mediana para suavizar as bordas, com cache de resultados por conteúdo do bitmap.
+- [app/core/fontbuild.py](app/core/fontbuild.py): Construção do arquivo de fonte com fontTools (glyf/CFF, cubic→quadratic para TTF). Monta cmap com fallbacks de caixa e acento, tabelas name/OS2/hmtx. A OS/2 define fsSelection REGULAR e páginas de código Latin para compatibilidade com o Word.
+- [app/core/model.py](app/core/model.py): Modelos de dados — `Glyph`, `FontMetrics`, `FontProject`.
+- [app/core/charset.py](app/core/charset.py): Conjuntos de caracteres (maiúsculas, minúsculas, dígitos, pontuação, extras PT) e a ordem padrão de preenchimento.
+
+## Interface (PySide6)
+
+- [app/ui/main_window.py](app/ui/main_window.py): Janela principal; orquestra tela inicial, detecção, desenho e editor.
+- [app/ui/start_view.py](app/ui/start_view.py): Tela inicial ("Como você quer começar?") com os três modos de importação e o demo.
+- [app/ui/detect_dialog.py](app/ui/detect_dialog.py): Diálogo "Confira suas letras"; associa glifos detectados a caracteres e permite corrigir a seleção individualmente.
+- [app/ui/manual_select.py](app/ui/manual_select.py): Marcação manual por retângulos sobre a imagem; usada do zero ou pré-preenchida com as detecções automáticas para correção individual.
+- [app/ui/draw_canvas.py](app/ui/draw_canvas.py): Tela de desenho de letra com o mouse sobre linhas-guia.
+- [app/ui/editor_view.py](app/ui/editor_view.py): Editor principal — grade de glifos, prévia ao vivo, opções (nome/espaçamento/cobertura) e exportação em thread.
+- [app/ui/adjust_dialog.py](app/ui/adjust_dialog.py): Ajuste de altura/base de um glifo individual.
+- [app/theme.py](app/theme.py): Tema escuro e folha de estilo (QSS).
+
+## Build e entrada
+
+- [run.py](run.py): Ponto de entrada da aplicação.
+- [app/main.py](app/main.py): Inicialização do QApplication e da janela.
+- [build/build.py](build/build.py): Compila o executável (PyInstaller) e gera o instalador (Inno Setup).
+- [requirements.txt](requirements.txt): Dependências (PySide6, numpy, Pillow, scipy, potracer, fonttools).
+
+## Optional
+
+- [README.md](README.md): Visão geral para usuários, instruções de uso, pipeline e compilação.
+- [app/ui/icons.py](app/ui/icons.py): Ícones vetoriais desenhados com QPainter.
+- [app/ui/flowlayout.py](app/ui/flowlayout.py): Layout de fluxo que reposiciona os cards da grade conforme a largura.
+- [app/ui/imageutil.py](app/ui/imageutil.py): Conversão de bitmaps para QPixmap na interface.
